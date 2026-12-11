@@ -12,7 +12,7 @@ import videoRoutes from "./routes/video.js";
 
 dotenv.config();
 
-const app = express();
+
 
 app.use(helmet());
 
@@ -34,6 +34,7 @@ app.use(cors({
   optionsSuccessStatus: 204
 }));
 
+const app = express();
 app.use(express.json());
 app.use(morgan("dev"));
 app.use("/videos", express.static(path.resolve("uploads/videos")));
