@@ -1,7 +1,7 @@
 
 import express from "express";
 import multer from "multer";
-import { PDFParse } from "pdf-parse";
+
 import protect from "../middleware/auth.js";
 import ai from "../config/gemini.js";
 
@@ -59,6 +59,9 @@ const upload = multer({
   },
 });
 
+const { CanvasFactory } = await import("pdf-parse/worker");
+const { PDFParse } = await import("pdf-parse");
+
 // ==========================================
 // PDF UPLOAD AND TEXT EXTRACTION
 // ==========================================
@@ -89,8 +92,11 @@ router.post(
         });
       }
 
+
+
       parser = new PDFParse({
         data: req.file.buffer,
+        CanvasFactory,
       });
 
       const pdfData = await parser.getText();
