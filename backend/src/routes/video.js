@@ -2,15 +2,14 @@
 import express from "express";
 import protect from "../middleware/auth.js";
 import ai from "../config/gemini.js";
-
+import ffmpegPath from "ffmpeg-static";
+import { spawn } from "child_process";
 import fs from "fs";
 import path from "path";
 import os from "os";
-import { spawn } from "child_process";
 import { randomUUID } from "crypto";
 import { fileURLToPath } from "url";
 import { put } from "@vercel/blob";
-import ffmpegPath from "ffmpeg-static";
 
 const router = express.Router();
 
@@ -53,27 +52,44 @@ const withGeminiRetry = async (operationName, operation) => {
 
 const runFFmpeg = (args, cwd) => {
   return new Promise((resolve, reject) => {
-    const executable = process.env.FFMPEG_PATH || ffmpegPath;
+    const executable = ffmpegPath;
 
-    if (!executable) {
-      return reject(new Error("FFmpeg executable was not found."));
+    if (!executable || !fs.existsSync(executable)) {
+      return reject(
+        new Error(
+          `FFmpeg executable not found. Resolved path: ${executable}`
+        )
+      );
     }
 
-    const ffmpegProcess = spawn(executable, args, { cwd });
+    const ffmpegProcess = spawn(executable, args, {
+      cwd,
+      stdio: ["ignore", "ignore", "pipe"],
+    });
 
     let errorOutput = "";
 
     ffmpegProcess.stderr.on("data", (data) => {
       errorOutput += data.toString();
+
+      if (errorOutput.length > 10000) {
+        errorOutput = errorOutput.slice(-10000);
+      }
     });
 
-    ffmpegProcess.on("error", reject);
+    ffmpegProcess.on("error", (error) => {
+      reject(error);
+    });
 
     ffmpegProcess.on("close", (code) => {
       if (code === 0) {
         resolve();
       } else {
-        reject(new Error(errorOutput.slice(-3000)));
+        reject(
+          new Error(
+            `FFmpeg exited with code ${code}: ${errorOutput.slice(-3000)}`
+          )
+        );
       }
     });
   });
@@ -152,8 +168,12 @@ router.post("/generate", protect, async (req, res) => {
       throw new Error("Vercel Blob token is missing.");
     }
 
+    if (!ffmpegPath || !fs.existsSync(ffmpegPath)) {
+      throw new Error("FFmpeg executable is missing from the deployment.");
+    }
+
     if (!fs.existsSync(fontPath)) {
-      throw new Error("DejaVuSans.ttf font file was not found.");
+      throw new Error(`DejaVuSans.ttf not found at: ${fontPath}`);
     }
 
     const prompt = `
@@ -229,7 +249,8 @@ ${text}
 
     const escapedFontPath = fontPath
       .replace(/\\/g, "/")
-      .replace(/:/g, "\\:");
+      .replace(/:/g, "\\:")
+      .replace(/'/g, "\\'");
 
     for (let i = 0; i < parsed.slides.length; i++) {
       const slide = parsed.slides[i];
@@ -364,6 +385,8 @@ ${text}
       await fs.promises.rm(tempDir, {
         recursive: true,
         force: true,
+      }).catch((error) => {
+        console.error("Temporary file cleanup failed:", error.message);
       });
     }
   }
