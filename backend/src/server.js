@@ -11,7 +11,16 @@ import pdfRoutes from "./routes/pdf.js";
 import videoRoutes from "./routes/video.js";
 
 dotenv.config();
+const app = express();
 
+const corsOptions = {
+  origin: "https://full-stack-pdf-2-tutor.vercel.app",
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"],
+  optionsSuccessStatus: 204
+};
+
+app.use(cors(corsOptions));
 
 
 app.use(helmet());
@@ -34,7 +43,7 @@ app.use(cors({
   optionsSuccessStatus: 204
 }));
 
-const app = express();
+
 app.use(express.json());
 app.use(morgan("dev"));
 app.use("/videos", express.static(path.resolve("uploads/videos")));
