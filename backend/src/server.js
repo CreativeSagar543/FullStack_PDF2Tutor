@@ -38,13 +38,6 @@ app.use(helmet());
 app.use(express.json());
 app.use(morgan("dev"));
 
-app.use("/videos", express.static(path.resolve("uploads/videos")));
-
-app.use("/api/auth", authRoutes);
-app.use("/api/pdf/mcq", mcqRoutes);
-app.use("/api/pdf", pdfRoutes);
-app.use("/api/video", videoRoutes);
-
 app.get("/", (req, res) => {
   res.json({
     success: true,
@@ -59,20 +52,33 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-const PORT = process.env.PORT || 5000;
+app.use("/videos", express.static(path.resolve("uploads/videos")));
 
-const startServer = async () => {
+app.use(async (req, res, next) => {
   try {
     await connectDB();
-
-    app.listen(PORT, () => {
-      console.log(`PDF2Tutor server running on port ${PORT}`);
-    });
+    next();
   } catch (error) {
-    console.error("Backend startup failed:", error);
-  }
-};
+    console.error("Database unavailable:", error.message);
 
-startServer();
+    res.status(503).json({
+      success: false,
+      message: "Database connection unavailable. Please try again."
+    });
+  }
+});
+
+app.use("/api/auth", authRoutes);
+app.use("/api/pdf/mcq", mcqRoutes);
+app.use("/api/pdf", pdfRoutes);
+app.use("/api/video", videoRoutes);
+
+if (process.env.VERCEL !== "1") {
+  const PORT = process.env.PORT || 5000;
+
+  app.listen(PORT, () => {
+    console.log(`PDF2Tutor server running on port ${PORT}`);
+  });
+}
 
 export default app;
