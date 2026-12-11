@@ -17,11 +17,6 @@ const router = express.Router();
 const currentFile = fileURLToPath(import.meta.url);
 const currentDir = path.dirname(currentFile);
 
-const fontPath = path.resolve(
-  currentDir,
-  "../../assets/DejaVuSans.ttf"
-);
-
 const sleep = (ms) =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -49,21 +44,17 @@ const withGeminiRetry = async (operationName, operation) => {
       await sleep(delay);
     }
   }
+
+  throw new Error(`${operationName} failed after retries.`);
 };
 
 const runFFmpeg = (args, cwd) => {
   return new Promise((resolve, reject) => {
-    const executable = ffmpegPath;
-
-    if (!executable || !fs.existsSync(executable)) {
-      return reject(
-        new Error(
-          `FFmpeg executable not found. Resolved path: ${executable}`
-        )
-      );
+    if (!ffmpegPath || !fs.existsSync(ffmpegPath)) {
+      return reject(new Error("FFmpeg executable not found."));
     }
 
-    const ffmpegProcess = spawn(executable, args, {
+    const ffmpegProcess = spawn(ffmpegPath, args, {
       cwd,
       stdio: ["ignore", "ignore", "pipe"],
     });
@@ -78,9 +69,7 @@ const runFFmpeg = (args, cwd) => {
       }
     });
 
-    ffmpegProcess.on("error", (error) => {
-      reject(error);
-    });
+    ffmpegProcess.on("error", reject);
 
     ffmpegProcess.on("close", (code) => {
       if (code === 0) {
@@ -145,7 +134,6 @@ const generateNarration = async (narrationText, outputPath) => {
   );
 };
 
-
 const escapeXml = (value) =>
   value
     .replace(/&/g, "&amp;")
@@ -164,7 +152,7 @@ const wrapText = (text, maxLength = 55) => {
       lines.push(line);
       line = word;
     } else {
-      line = line ? line + " " + word : word;
+      line = line ? `${line} ${word}` : word;
     }
   }
 
@@ -177,13 +165,13 @@ const generateSlideImage = async (slide, outputPath) => {
   const titleLines = wrapText(slide.title.slice(0, 120), 35);
 
   let titleSvg = "";
-  let titleY = titleLines.length > 1 ? 105 : 145;
+  const titleY = titleLines.length > 1 ? 105 : 145;
 
   titleLines.forEach((line, index) => {
     titleSvg += `
       <text x="640" y="${titleY + index * 65}"
         text-anchor="middle"
-        font-family="DejaVu Sans, sans-serif"
+        font-family="sans-serif"
         font-size="48"
         font-weight="bold"
         fill="white">${escapeXml(line)}</text>
@@ -193,12 +181,12 @@ const generateSlideImage = async (slide, outputPath) => {
   let pointsSvg = "";
   let currentY = 280;
 
-  slide.points.forEach((point, index) => {
+  slide.points.forEach((point) => {
     const lines = wrapText(point.slice(0, 180), 55);
 
     pointsSvg += `
       <text x="130" y="${currentY}"
-        font-family="DejaVu Sans, sans-serif"
+        font-family="sans-serif"
         font-size="29"
         fill="white">•</text>
     `;
@@ -206,7 +194,7 @@ const generateSlideImage = async (slide, outputPath) => {
     lines.forEach((line, lineIndex) => {
       pointsSvg += `
         <text x="170" y="${currentY + lineIndex * 42}"
-          font-family="DejaVu Sans, sans-serif"
+          font-family="sans-serif"
           font-size="27"
           fill="white">${escapeXml(line)}</text>
       `;
@@ -254,11 +242,7 @@ router.post("/generate", protect, async (req, res) => {
     }
 
     if (!ffmpegPath || !fs.existsSync(ffmpegPath)) {
-      throw new Error("FFmpeg executable is missing from the deployment.");
-    }
-
-    if (!fs.existsSync(fontPath)) {
-      throw new Error(`DejaVuSans.ttf not found at: ${fontPath}`);
+      throw new Error("FFmpeg executable is missing.");
     }
 
     const prompt = `
@@ -332,92 +316,39 @@ ${text}
 
     const segmentFiles = [];
 
-    
-const clipName = `slide${i}.mp4`;
-const imageName = `slide${i}.png`;
-
-const imagePath = path.join(tempDir, imageName);
-
-await generateSlideImage(slide, imagePath);
-
-await runFFmpeg(
-  [
-    "-y",
-    "-loop", "1",
-    "-framerate", "30",
-    "-i", imageName,
-    "-i", audioName,
-    "-map", "0:v:0",
-    "-map", "1:a:0",
-    "-c:v", "libx264",
-    "-preset", "ultrafast",
-    "-tune", "stillimage",
-    "-pix_fmt", "yuv420p",
-    "-c:a", "aac",
-    "-b:a", "128k",
-    "-shortest",
-    clipName,
-  ],
-  tempDir
-);
-
-segmentFiles.push(clipName);
-
-console.log(`Slide ${i + 1}/6 completed.`);
-
-
     for (let i = 0; i < parsed.slides.length; i++) {
       const slide = parsed.slides[i];
 
       console.log(`Generating slide ${i + 1}/6...`);
 
-      const title = slide.title.slice(0, 120);
-
-      const points = slide.points
-        .map((point) => "•  " + point.slice(0, 180))
-        .join("\n\n");
-
-      await fs.promises.writeFile(
-        path.join(tempDir, `title${i}.txt`),
-        title,
-        "utf8"
-      );
-
-      await fs.promises.writeFile(
-        path.join(tempDir, `points${i}.txt`),
-        points,
-        "utf8"
-      );
-
-      const narrationText =
-        `${title}. ${slide.points.join(". ")}.`;
-
       const audioName = `narration${i}.wav`;
-
-      await generateNarration(
-        narrationText,
-        path.join(tempDir, audioName)
-      );
-
+      const imageName = `slide${i}.png`;
       const clipName = `slide${i}.mp4`;
 
-      const filter = [
-        `drawtext=fontfile='${escapedFontPath}':textfile=title${i}.txt:expansion=none:fontcolor=white:fontsize=52:x=(w-text_w)/2:y=130`,
-        `drawtext=fontfile='${escapedFontPath}':textfile=points${i}.txt:expansion=none:fontcolor=white:fontsize=30:line_spacing=18:x=130:y=270`,
-      ].join(",");
+      const audioPath = path.join(tempDir, audioName);
+      const imagePath = path.join(tempDir, imageName);
+
+      const narrationText =
+        `${slide.title}. ${slide.points.join(". ")}.`;
+
+      await generateNarration(narrationText, audioPath);
+
+      await generateSlideImage(slide, imagePath);
 
       await runFFmpeg(
         [
           "-y",
-          "-f", "lavfi",
-          "-i", "color=c=0x292052:s=1280x720:r=30:d=600",
+          "-loop", "1",
+          "-framerate", "30",
+          "-i", imageName,
           "-i", audioName,
-          "-vf", filter,
           "-map", "0:v:0",
           "-map", "1:a:0",
           "-c:v", "libx264",
           "-preset", "ultrafast",
+          "-tune", "stillimage",
           "-pix_fmt", "yuv420p",
+          "-r", "30",
           "-c:a", "aac",
           "-b:a", "128k",
           "-shortest",
