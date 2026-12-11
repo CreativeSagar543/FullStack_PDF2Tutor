@@ -1,0 +1,117 @@
+
+/* Navbar container */
+.navbar {
+    min-height: 76px;
+    padding: 0 7%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background-color: #ffffff;
+    /* border-bottom: 1px solid #e8edf5; */
+    box-shadow: 0px 0px 2px rgb(192, 192, 192);
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+}
+
+/* Brand */
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: 'Inter', sans-serif;
+    font-size: 25px;
+    font-weight: 800;
+    letter-spacing: -1px;
+    color: #14213d;
+    text-decoration: none;
+}
+
+/* Logo icon */
+.brand-icon {
+    width: 42px;
+    height: 42px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    background: linear-gradient(135deg, #2563eb, #4f46e5);
+    color: white;
+    border-radius: 12px;
+}
+
+/* Brand highlight */
+.brand-highlight {
+    color: #2563eb;
+}
+
+/* Menu */
+.menu {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+}
+
+/* Login */
+.login-btn {
+    text-decoration: none;
+    color: #334155;
+    font-size: 15px;
+    font-weight: 600;
+    transition: color 0.3s ease;
+}
+
+.login-btn:hover {
+    color: #2563eb;
+}
+
+/* Get Started */
+.get-started-btn {
+    text-decoration: none;
+    color: white;
+    background: linear-gradient(135deg, #2563eb, #4f46e5);
+
+    padding: 12px 24px;
+    border-radius: 9px;
+
+    font-size: 14px;
+    font-weight: 600;
+
+    transition: all 0.3s ease;
+}
+
+.get-started-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgba(37, 99, 235, 0.25);
+}
+
+/* Mobile responsive */
+@media (max-width: 600px) {
+    .navbar {
+        padding: 0 5%;
+        min-height: 68px;
+    }
+
+    .brand {
+        font-size: 21px;
+    }
+
+    .brand-icon {
+        width: 36px;
+        height: 36px;
+    }
+
+    .menu {
+        gap: 14px;
+    }
+
+    .login-btn {
+        font-size: 13px;
+    }
+
+    .get-started-btn {
+        padding: 10px 13px;
+        font-size: 12px;
+    }
+}

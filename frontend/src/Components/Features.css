@@ -1,0 +1,266 @@
+
+/* FEATURES SECTION */
+
+.features-section {
+    padding: 90px 8%;
+    background: #f8fafc;
+}
+
+
+/* SECTION HEADING */
+
+.features-heading {
+    max-width: 650px;
+    margin: 0 auto 55px;
+    text-align: center;
+}
+
+.features-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+
+    padding: 9px 15px;
+    border-radius: 30px;
+
+    background: #dbeafe;
+    color: #2563eb;
+
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+
+    margin-bottom: 20px;
+}
+
+.features-heading h2 {
+    font-size: clamp(30px, 4vw, 43px);
+    line-height: 1.2;
+
+    color: #0f172a;
+    font-weight: 800;
+    letter-spacing: -1px;
+
+    margin-bottom: 18px;
+}
+
+.features-heading h2 span {
+    color: #2563eb;
+}
+
+.features-heading p {
+    color: #64748b;
+    font-size: 15px;
+    line-height: 1.8;
+}
+
+
+/* FEATURES GRID */
+
+.features-grid {
+    display: grid;
+
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    gap: 25px;
+
+    max-width: 1100px;
+    margin: auto;
+}
+
+
+/* FEATURE CARD */
+
+.feature-card {
+    background: #ffffff;
+
+    padding: 30px;
+
+    border: 1px solid #e2e8f0;
+    border-radius: 18px;
+
+    transition: all 0.3s ease;
+
+    cursor: default;
+}
+
+.feature-card:hover {
+    transform: translateY(-7px);
+
+    box-shadow: 0 15px 35px rgba(15,23,42,0.08);
+
+    border-color: #bfdbfe;
+}
+
+
+/* CARD TOP */
+
+.feature-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    margin-bottom: 25px;
+}
+
+
+/* ICON */
+
+.feature-icon {
+    width: 58px;
+    height: 58px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    border-radius: 14px;
+}
+
+.feature-arrow {
+    color: #94a3b8;
+    transition: 0.3s;
+}
+
+.feature-card:hover .feature-arrow {
+    color: #2563eb;
+    transform: translate(3px, -3px);
+}
+
+
+/* CARD HEADING */
+
+.feature-card h3 {
+    font-size: 21px;
+    font-weight: 700;
+
+    color: #0f172a;
+
+    margin-bottom: 13px;
+}
+
+
+/* CARD DESCRIPTION */
+
+.feature-card p {
+    color: #64748b;
+
+    font-size: 14px;
+    line-height: 1.8;
+
+    margin-bottom: 23px;
+}
+
+
+/* CARD LABEL */
+
+.feature-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.feature-label span {
+    transition: 0.3s;
+}
+
+.feature-card:hover .feature-label span {
+    transform: translateX(5px);
+}
+
+
+/* INDIVIDUAL CARD COLORS */
+
+/* GREEN */
+
+.feature-card.green .feature-icon {
+    background: #dcfce7;
+    color: #16a34a;
+}
+
+.feature-card.green .feature-label {
+    color: #16a34a;
+}
+
+
+/* ORANGE */
+
+.feature-card.orange .feature-icon {
+    background: #ffedd5;
+    color: #ea580c;
+}
+
+.feature-card.orange .feature-label {
+    color: #ea580c;
+}
+
+
+/* PURPLE */
+
+.feature-card.purple .feature-icon {
+    background: #ede9fe;
+    color: #7c3aed;
+}
+
+.feature-card.purple .feature-label {
+    color: #7c3aed;
+}
+
+
+/* BLUE */
+
+.feature-card.blue .feature-icon {
+    background: #dbeafe;
+    color: #2563eb;
+}
+
+.feature-card.blue .feature-label {
+    color: #2563eb;
+}
+
+
+/* RESPONSIVE DESIGN */
+
+@media (max-width: 768px) {
+
+    .features-section {
+        padding: 70px 5%;
+    }
+
+    .features-grid {
+        gap: 18px;
+    }
+
+    .feature-card {
+        padding: 23px;
+    }
+
+    .feature-card h3 {
+        font-size: 18px;
+    }
+
+}
+
+
+@media (max-width: 550px) {
+
+    .features-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .features-heading {
+        margin-bottom: 35px;
+    }
+
+    .features-heading h2 {
+        font-size: 30px;
+    }
+
+    .feature-card {
+        padding: 25px;
+    }
+
+}

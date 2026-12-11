@@ -1,0 +1,387 @@
+
+/* MAIN SECTION */
+
+.how-section {
+    padding: 90px 8%;
+    background: #ffffff;
+}
+
+
+/* SECTION HEADING */
+
+.how-heading {
+    max-width: 650px;
+    text-align: center;
+    margin: 0 auto 65px;
+}
+
+.how-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+
+    background: #dbeafe;
+    color: #2563eb;
+
+    padding: 9px 15px;
+    border-radius: 30px;
+
+    font-size: 12px;
+    font-weight: 700;
+
+    margin-bottom: 20px;
+}
+
+.how-heading h2 {
+    font-size: clamp(30px, 4vw, 43px);
+    font-weight: 800;
+    color: #0f172a;
+
+    margin-bottom: 18px;
+}
+
+.how-heading h2 span {
+    color: #2563eb;
+}
+
+.how-heading p {
+    color: #64748b;
+    font-size: 15px;
+    line-height: 1.8;
+}
+
+
+/* STEPS */
+
+.how-steps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+
+    gap: 25px;
+
+    max-width: 1150px;
+    margin: auto;
+}
+
+.how-step-wrapper {
+    position: relative;
+}
+
+
+/* STEP CARD */
+
+.how-card {
+    height: 100%;
+    box-sizing: border-box;
+
+    padding: 30px;
+
+    border: 1px solid #e2e8f0;
+    border-radius: 18px;
+
+    background: #ffffff;
+
+    transition: 0.3s;
+}
+
+.how-card:hover {
+    transform: translateY(-7px);
+
+    box-shadow: 0 15px 35px rgba(15,23,42,0.08);
+}
+
+
+/* CARD TOP */
+
+.how-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    margin-bottom: 28px;
+}
+
+.how-icon {
+    width: 65px;
+    height: 65px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    border-radius: 16px;
+}
+
+.step-number {
+    font-size: 28px;
+    font-weight: 800;
+    opacity: 0.35;
+}
+
+
+/* CARD CONTENT */
+
+.how-card h3 {
+    font-size: 19px;
+    color: #0f172a;
+
+    margin-bottom: 15px;
+}
+
+.how-card p {
+    color: #64748b;
+
+    font-size: 14px;
+    line-height: 1.8;
+}
+
+
+/* CARD COLORS */
+
+.how-card.blue .how-icon {
+    background: #dbeafe;
+    color: #2563eb;
+}
+
+.how-card.blue .step-number {
+    color: #2563eb;
+}
+
+.how-card.purple .how-icon {
+    background: #f3e8ff;
+    color: #9333ea;
+}
+
+.how-card.purple .step-number {
+    color: #9333ea;
+}
+
+.how-card.green .how-icon {
+    background: #dcfce7;
+    color: #16a34a;
+}
+
+.how-card.green .step-number {
+    color: #16a34a;
+}
+
+
+/* ARROW */
+
+.how-arrow {
+    position: absolute;
+
+    right: -24px;
+    top: 50%;
+
+    transform: translateY(-50%);
+
+    width: 35px;
+    height: 35px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    border-radius: 50%;
+
+    background: #eff6ff;
+    color: #2563eb;
+
+    z-index: 2;
+}
+
+
+/* RESULT SECTION */
+
+.how-result {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 45px;
+
+    max-width: 1150px;
+    margin: 75px auto 0;
+
+    padding: 45px;
+
+    border-radius: 22px;
+
+    background: linear-gradient(
+        120deg,
+        #eff6ff,
+        #f5f3ff
+    );
+}
+
+
+/* RESULT CONTENT */
+
+.result-content {
+    flex: 1;
+}
+
+.result-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+
+    color: #2563eb;
+    font-size: 11px;
+    font-weight: 700;
+
+    margin-bottom: 18px;
+}
+
+.result-content h3 {
+    color: #0f172a;
+    font-size: 30px;
+    line-height: 1.3;
+
+    margin-bottom: 15px;
+}
+
+.result-content h3 span {
+    color: #2563eb;
+}
+
+.result-content p {
+    color: #64748b;
+    font-size: 14px;
+    line-height: 1.8;
+
+    max-width: 480px;
+}
+
+
+/* RESULT RESOURCES */
+
+.result-resources {
+    width: 290px;
+
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+}
+
+.result-item {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+
+    background: #ffffff;
+    padding: 13px;
+
+    border-radius: 12px;
+
+    box-shadow: 0 4px 12px rgba(15,23,42,0.04);
+}
+
+.result-icon {
+    width: 45px;
+    height: 45px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    border-radius: 11px;
+}
+
+.result-item h4 {
+    color: #334155;
+    font-size: 13px;
+    margin-bottom: 5px;
+}
+
+.result-item p {
+    color: #94a3b8;
+    font-size: 11px;
+}
+
+.quiz-result {
+    background: #dcfce7;
+    color: #16a34a;
+}
+
+.summary-result {
+    background: #ffedd5;
+    color: #ea580c;
+}
+
+.video-result {
+    background: #ede9fe;
+    color: #7c3aed;
+}
+
+
+/* RESPONSIVE DESIGN */
+
+@media (max-width: 900px) {
+
+    .how-section {
+        padding: 75px 5%;
+    }
+
+    .how-steps {
+        gap: 18px;
+    }
+
+    .how-card {
+        padding: 22px;
+    }
+
+    .how-arrow {
+        right: -23px;
+    }
+
+    .how-result {
+        padding: 30px;
+        gap: 25px;
+    }
+
+}
+
+
+@media (max-width: 700px) {
+
+    .how-steps {
+        grid-template-columns: 1fr;
+        gap: 22px;
+    }
+
+    .how-card {
+        padding: 25px;
+    }
+
+    .how-arrow {
+        display: none;
+    }
+
+    .how-result {
+        flex-direction: column;
+        align-items: flex-start;
+
+        margin-top: 45px;
+        padding: 28px;
+    }
+
+    .result-resources {
+        width: 100%;
+    }
+
+}
+
+
+@media (max-width: 400px) {
+
+    .how-heading h2 {
+        font-size: 30px;
+    }
+
+    .result-content h3 {
+        font-size: 25px;
+    }
+
+}

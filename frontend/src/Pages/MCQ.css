@@ -1,0 +1,149 @@
+
+.mcq-main {
+  flex: 1;
+}
+
+.mcq-welcome {
+  background: linear-gradient(135deg, #5535a5, #8862dc);
+  color: white;
+  padding: 35px;
+  border-radius: 16px;
+  margin-bottom: 25px;
+}
+
+.mcq-welcome span {
+  font-size: 12px;
+  letter-spacing: 1px;
+}
+
+.mcq-welcome h1 {
+  margin: 12px 0;
+  font-size: 30px;
+}
+
+.mcq-welcome p {
+  margin: 0;
+  opacity: 0.9;
+}
+
+.mcq-generator,
+.mcq-question-card,
+.mcq-score {
+  background: white;
+  padding: 25px;
+  border-radius: 14px;
+  margin-bottom: 22px;
+  box-shadow: 0 3px 15px rgba(0, 0, 0, 0.05);
+}
+
+.mcq-generator label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+.mcq-generator textarea {
+  width: 100%;
+  padding: 15px;
+  border: 1px solid #ddd;
+  border-radius: 10px;
+  resize: vertical;
+  font: inherit;
+  box-sizing: border-box;
+}
+
+.mcq-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 15px;
+  margin-top: 20px;
+  flex-wrap: wrap;
+}
+
+.mcq-controls select {
+  padding: 12px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+}
+
+.mcq-controls button,
+.mcq-submit,
+.mcq-score button {
+  background: #7045c5;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 13px 22px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.mcq-controls button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.mcq-error {
+  color: #d93025;
+  margin-top: 15px;
+}
+
+.mcq-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.mcq-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px;
+  margin: 10px 0;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.mcq-option.selected {
+  border-color: #7045c5;
+  background: #f5f0ff;
+}
+
+.mcq-option.correct {
+  border-color: #159447;
+  background: #eaf8ef;
+}
+
+.mcq-option.incorrect {
+  border-color: #d93025;
+  background: #fff0ef;
+}
+
+.mcq-explanation {
+  margin-top: 15px;
+  padding: 12px;
+  background: #f4f5f8;
+  border-radius: 8px;
+}
+
+.mcq-score {
+  text-align: center;
+}
+
+@media (max-width: 600px) {
+  .mcq-welcome {
+    padding: 22px;
+  }
+
+  .mcq-welcome h1 {
+    font-size: 24px;
+  }
+
+  .mcq-controls {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
