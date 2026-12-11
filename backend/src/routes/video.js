@@ -1,6 +1,7 @@
 
 import express from "express";
 import protect from "../middleware/auth.js";
+import sharp from "sharp";
 import ai from "../config/gemini.js";
 import ffmpegPath from "ffmpeg-static";
 import { spawn } from "child_process";
@@ -144,6 +145,90 @@ const generateNarration = async (narrationText, outputPath) => {
   );
 };
 
+
+const escapeXml = (value) =>
+  value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+
+const wrapText = (text, maxLength = 55) => {
+  const words = text.split(/\s+/);
+  const lines = [];
+  let line = "";
+
+  for (const word of words) {
+    if (line && (line + " " + word).length > maxLength) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = line ? line + " " + word : word;
+    }
+  }
+
+  if (line) lines.push(line);
+
+  return lines;
+};
+
+const generateSlideImage = async (slide, outputPath) => {
+  const titleLines = wrapText(slide.title.slice(0, 120), 35);
+
+  let titleSvg = "";
+  let titleY = titleLines.length > 1 ? 105 : 145;
+
+  titleLines.forEach((line, index) => {
+    titleSvg += `
+      <text x="640" y="${titleY + index * 65}"
+        text-anchor="middle"
+        font-family="DejaVu Sans, sans-serif"
+        font-size="48"
+        font-weight="bold"
+        fill="white">${escapeXml(line)}</text>
+    `;
+  });
+
+  let pointsSvg = "";
+  let currentY = 280;
+
+  slide.points.forEach((point, index) => {
+    const lines = wrapText(point.slice(0, 180), 55);
+
+    pointsSvg += `
+      <text x="130" y="${currentY}"
+        font-family="DejaVu Sans, sans-serif"
+        font-size="29"
+        fill="white">•</text>
+    `;
+
+    lines.forEach((line, lineIndex) => {
+      pointsSvg += `
+        <text x="170" y="${currentY + lineIndex * 42}"
+          font-family="DejaVu Sans, sans-serif"
+          font-size="27"
+          fill="white">${escapeXml(line)}</text>
+      `;
+    });
+
+    currentY += lines.length * 42 + 38;
+  });
+
+  const svg = `
+    <svg width="1280" height="720"
+      xmlns="http://www.w3.org/2000/svg">
+      <rect width="1280" height="720" fill="#292052"/>
+      ${titleSvg}
+      ${pointsSvg}
+    </svg>
+  `;
+
+  await sharp(Buffer.from(svg))
+    .png()
+    .toFile(outputPath);
+};
+
 router.post("/generate", protect, async (req, res) => {
   let tempDir;
 
@@ -247,10 +332,39 @@ ${text}
 
     const segmentFiles = [];
 
-    const escapedFontPath = fontPath
-      .replace(/\\/g, "/")
-      .replace(/:/g, "\\:")
-      .replace(/'/g, "\\'");
+    
+const clipName = `slide${i}.mp4`;
+const imageName = `slide${i}.png`;
+
+const imagePath = path.join(tempDir, imageName);
+
+await generateSlideImage(slide, imagePath);
+
+await runFFmpeg(
+  [
+    "-y",
+    "-loop", "1",
+    "-framerate", "30",
+    "-i", imageName,
+    "-i", audioName,
+    "-map", "0:v:0",
+    "-map", "1:a:0",
+    "-c:v", "libx264",
+    "-preset", "ultrafast",
+    "-tune", "stillimage",
+    "-pix_fmt", "yuv420p",
+    "-c:a", "aac",
+    "-b:a", "128k",
+    "-shortest",
+    clipName,
+  ],
+  tempDir
+);
+
+segmentFiles.push(clipName);
+
+console.log(`Slide ${i + 1}/6 completed.`);
+
 
     for (let i = 0; i < parsed.slides.length; i++) {
       const slide = parsed.slides[i];
