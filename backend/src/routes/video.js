@@ -9,17 +9,19 @@ import os from "os";
 import { spawn } from "child_process";
 import { randomUUID } from "crypto";
 import { fileURLToPath } from "url";
+import { put } from "@vercel/blob";
+import ffmpegPath from "ffmpeg-static";
 
 const router = express.Router();
 
 const currentFile = fileURLToPath(import.meta.url);
 const currentDir = path.dirname(currentFile);
 
-const videoOutputDir = path.resolve(currentDir, "../../uploads/videos");
+const fontPath = path.resolve(
+  currentDir,
+  "../../assets/DejaVuSans.ttf"
+);
 
-fs.mkdirSync(videoOutputDir, { recursive: true });
-
-// Retry helper
 const sleep = (ms) =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -31,14 +33,10 @@ const withGeminiRetry = async (operationName, operation) => {
       return await operation();
     } catch (error) {
       const status = Number(error.status || error.code);
-
       const retryable = [429, 500, 502, 503, 504].includes(status);
 
       if (!retryable || attempt === maxAttempts) {
-        console.error(
-          `${operationName} failed:`,
-          error.message
-        );
+        console.error(`${operationName} failed:`, error.message);
         throw error;
       }
 
@@ -53,13 +51,15 @@ const withGeminiRetry = async (operationName, operation) => {
   }
 };
 
-// FFmpeg helper
-
 const runFFmpeg = (args, cwd) => {
   return new Promise((resolve, reject) => {
-    const ffmpeg = process.env.FFMPEG_PATH || "ffmpeg";
+    const executable = process.env.FFMPEG_PATH || ffmpegPath;
 
-    const ffmpegProcess = spawn(ffmpeg, args, { cwd });
+    if (!executable) {
+      return reject(new Error("FFmpeg executable was not found."));
+    }
+
+    const ffmpegProcess = spawn(executable, args, { cwd });
 
     let errorOutput = "";
 
@@ -73,13 +73,12 @@ const runFFmpeg = (args, cwd) => {
       if (code === 0) {
         resolve();
       } else {
-        reject(new Error(errorOutput.slice(-2000)));
+        reject(new Error(errorOutput.slice(-3000)));
       }
     });
   });
 };
 
-// Generate AI narration
 const generateNarration = async (narrationText, outputPath) => {
   const interaction = await withGeminiRetry(
     "Voice narration",
@@ -129,7 +128,6 @@ const generateNarration = async (narrationText, outputPath) => {
   );
 };
 
-// Generate video route
 router.post("/generate", protect, async (req, res) => {
   let tempDir;
 
@@ -150,7 +148,14 @@ router.post("/generate", protect, async (req, res) => {
       });
     }
 
-    // Create slide prompt
+    if (!process.env.BLOB_READ_WRITE_TOKEN) {
+      throw new Error("Vercel Blob token is missing.");
+    }
+
+    if (!fs.existsSync(fontPath)) {
+      throw new Error("DejaVuSans.ttf font file was not found.");
+    }
+
     const prompt = `
 Create exactly 6 educational presentation slides from the study material.
 
@@ -181,7 +186,6 @@ Study material:
 ${text}
 `;
 
-    // Generate slides (only ONE retry wrapper)
     const result = await withGeminiRetry(
       "Slide generation",
       () =>
@@ -217,14 +221,16 @@ ${text}
       throw new Error("Gemini returned an invalid slide format.");
     }
 
-    // Create temporary directory
     tempDir = await fs.promises.mkdtemp(
       path.join(os.tmpdir(), "pdf2tutor-")
     );
 
     const segmentFiles = [];
 
-    // Generate slides and narration
+    const escapedFontPath = fontPath
+      .replace(/\\/g, "/")
+      .replace(/:/g, "\\:");
+
     for (let i = 0; i < parsed.slides.length; i++) {
       const slide = parsed.slides[i];
 
@@ -253,7 +259,6 @@ ${text}
 
       const audioName = `narration${i}.wav`;
 
-      // Generate voice
       await generateNarration(
         narrationText,
         path.join(tempDir, audioName)
@@ -262,8 +267,8 @@ ${text}
       const clipName = `slide${i}.mp4`;
 
       const filter = [
-        `drawtext=fontfile='C\\:/Windows/Fonts/arial.ttf':textfile=title${i}.txt:expansion=none:fontcolor=white:fontsize=52:x=(w-text_w)/2:y=130`,
-        `drawtext=fontfile='C\\:/Windows/Fonts/arial.ttf':textfile=points${i}.txt:expansion=none:fontcolor=white:fontsize=30:line_spacing=18:x=130:y=270`
+        `drawtext=fontfile='${escapedFontPath}':textfile=title${i}.txt:expansion=none:fontcolor=white:fontsize=52:x=(w-text_w)/2:y=130`,
+        `drawtext=fontfile='${escapedFontPath}':textfile=points${i}.txt:expansion=none:fontcolor=white:fontsize=30:line_spacing=18:x=130:y=270`,
       ].join(",");
 
       await runFFmpeg(
@@ -281,7 +286,7 @@ ${text}
           "-c:a", "aac",
           "-b:a", "128k",
           "-shortest",
-          clipName
+          clipName,
         ],
         tempDir
       );
@@ -291,7 +296,6 @@ ${text}
       console.log(`Slide ${i + 1}/6 completed.`);
     }
 
-    // Create concatenation list
     const concatContent = segmentFiles
       .map((file) => `file '${file}'`)
       .join("\n");
@@ -302,10 +306,8 @@ ${text}
       "utf8"
     );
 
-    // Generate final video
     const videoName = `lecture-${randomUUID()}.mp4`;
-
-    const outputPath = path.join(videoOutputDir, videoName);
+    const outputPath = path.join(tempDir, videoName);
 
     await runFFmpeg(
       [
@@ -315,15 +317,30 @@ ${text}
         "-i", "concat.txt",
         "-c", "copy",
         "-movflags", "+faststart",
-        outputPath
+        outputPath,
       ],
       tempDir
     );
 
+    console.log("Uploading generated video to Vercel Blob...");
+
+    const blob = await put(
+      `lectures/${videoName}`,
+      fs.createReadStream(outputPath),
+      {
+        access: "public",
+        contentType: "video/mp4",
+        token: process.env.BLOB_READ_WRITE_TOKEN,
+        multipart: true,
+      }
+    );
+
+    console.log("Video uploaded successfully:", blob.url);
+
     return res.status(200).json({
       success: true,
       message: "AI lecture video generated successfully.",
-      videoUrl: `http://localhost:${process.env.PORT || 5000}/videos/${videoName}`,
+      videoUrl: blob.url,
     });
 
   } catch (error) {
@@ -332,7 +349,7 @@ ${text}
     const status = Number(error.status || error.code);
 
     const temporarilyUnavailable = [
-      429, 500, 502, 503, 504
+      429, 500, 502, 503, 504,
     ].includes(status);
 
     return res.status(temporarilyUnavailable ? 503 : 500).json({
