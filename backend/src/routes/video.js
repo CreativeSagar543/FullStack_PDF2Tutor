@@ -2,6 +2,7 @@
 import express from "express";
 import protect from "../middleware/auth.js";
 import sharp from "sharp";
+import opentype from "opentype.js";
 import ai from "../config/gemini.js";
 import ffmpegPath from "ffmpeg-static";
 import { spawn } from "child_process";
@@ -16,6 +17,33 @@ const router = express.Router();
 
 const currentFile = fileURLToPath(import.meta.url);
 const currentDir = path.dirname(currentFile);
+const fontPath = path.resolve(
+  currentDir,
+  "../../assets/DejaVuSans.ttf"
+);
+
+let slideFontPromise;
+
+const getSlideFont = async () => {
+  if (!slideFontPromise) {
+    slideFontPromise = (async () => {
+      if (!fs.existsSync(fontPath)) {
+        throw new Error(`Slide font not found: ${fontPath}`);
+      }
+
+      const fontBuffer = await fs.promises.readFile(fontPath);
+
+      const arrayBuffer = fontBuffer.buffer.slice(
+        fontBuffer.byteOffset,
+        fontBuffer.byteOffset + fontBuffer.byteLength
+      );
+
+      return opentype.parse(arrayBuffer);
+    })();
+  }
+
+  return slideFontPromise;
+};
 
 const sleep = (ms) =>
   new Promise((resolve) => setTimeout(resolve, ms));
@@ -134,14 +162,6 @@ const generateNarration = async (narrationText, outputPath) => {
   );
 };
 
-const escapeXml = (value) =>
-  value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-
 const wrapText = (text, maxLength = 55) => {
   const words = text.split(/\s+/);
   const lines = [];
@@ -156,26 +176,45 @@ const wrapText = (text, maxLength = 55) => {
     }
   }
 
-  if (line) lines.push(line);
+  if (line) {
+    lines.push(line);
+  }
 
   return lines;
 };
 
+const textToSvgPath = (font, text, x, y, fontSize, centered = false) => {
+  const width = font.getAdvanceWidth(text, fontSize);
+  const startX = centered ? x - width / 2 : x;
+
+  const pathData = font
+    .getPath(text, startX, y, fontSize)
+    .toPathData(2);
+
+  return `<path d="${pathData}" fill="white"/>`;
+};
+
 const generateSlideImage = async (slide, outputPath) => {
-  const titleLines = wrapText(slide.title.slice(0, 120), 35);
+  const font = await getSlideFont();
+
+  const titleLines = wrapText(
+    slide.title.slice(0, 120),
+    35
+  );
 
   let titleSvg = "";
+
   const titleY = titleLines.length > 1 ? 105 : 145;
 
   titleLines.forEach((line, index) => {
-    titleSvg += `
-      <text x="640" y="${titleY + index * 65}"
-        text-anchor="middle"
-        font-family="sans-serif"
-        font-size="48"
-        font-weight="bold"
-        fill="white">${escapeXml(line)}</text>
-    `;
+    titleSvg += textToSvgPath(
+      font,
+      line,
+      640,
+      titleY + index * 65,
+      48,
+      true
+    );
   });
 
   let pointsSvg = "";
@@ -185,19 +224,17 @@ const generateSlideImage = async (slide, outputPath) => {
     const lines = wrapText(point.slice(0, 180), 55);
 
     pointsSvg += `
-      <text x="130" y="${currentY}"
-        font-family="sans-serif"
-        font-size="29"
-        fill="white">•</text>
+      <circle cx="135" cy="${currentY - 10}" r="7" fill="white"/>
     `;
 
     lines.forEach((line, lineIndex) => {
-      pointsSvg += `
-        <text x="170" y="${currentY + lineIndex * 42}"
-          font-family="sans-serif"
-          font-size="27"
-          fill="white">${escapeXml(line)}</text>
-      `;
+      pointsSvg += textToSvgPath(
+        font,
+        line,
+        170,
+        currentY + lineIndex * 42,
+        27
+      );
     });
 
     currentY += lines.length * 42 + 38;
@@ -244,6 +281,8 @@ router.post("/generate", protect, async (req, res) => {
     if (!ffmpegPath || !fs.existsSync(ffmpegPath)) {
       throw new Error("FFmpeg executable is missing.");
     }
+
+    await getSlideFont();
 
     const prompt = `
 Create exactly 6 educational presentation slides from the study material.

@@ -11,6 +11,9 @@ const sleep = (ms) =>
 const withGeminiRetry = async (operation) => {
   const maxAttempts = 4;
 
+  const withGeminiRetry = async (operation) => {
+  const maxAttempts = 4;
+
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       return await operation();
@@ -31,7 +34,7 @@ const withGeminiRetry = async (operation) => {
       await sleep(delay);
     }
   }
-
+};
   throw new Error("MCQ generation failed after retries.");
 };
 
