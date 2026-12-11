@@ -17,6 +17,7 @@ const router = express.Router();
 
 const currentFile = fileURLToPath(import.meta.url);
 const currentDir = path.dirname(currentFile);
+
 const fontPath = path.resolve(
   currentDir,
   "../../assets/DejaVuSans.ttf"
@@ -183,7 +184,14 @@ const wrapText = (text, maxLength = 55) => {
   return lines;
 };
 
-const textToSvgPath = (font, text, x, y, fontSize, centered = false) => {
+const textToSvgPath = (
+  font,
+  text,
+  x,
+  y,
+  fontSize,
+  centered = false
+) => {
   const width = font.getAdvanceWidth(text, fontSize);
   const startX = centered ? x - width / 2 : x;
 
@@ -203,7 +211,6 @@ const generateSlideImage = async (slide, outputPath) => {
   );
 
   let titleSvg = "";
-
   const titleY = titleLines.length > 1 ? 105 : 145;
 
   titleLines.forEach((line, index) => {
@@ -256,6 +263,7 @@ const generateSlideImage = async (slide, outputPath) => {
 
 router.post("/generate", protect, async (req, res) => {
   let tempDir;
+  let sendProgress;
 
   try {
     const { text } = req.body;
@@ -283,6 +291,28 @@ router.post("/generate", protect, async (req, res) => {
     }
 
     await getSlideFont();
+
+    res.status(200);
+    res.setHeader(
+      "Content-Type",
+      "application/x-ndjson; charset=utf-8"
+    );
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("X-Accel-Buffering", "no");
+
+    sendProgress = (data) => {
+      if (!res.writableEnded) {
+        res.write(JSON.stringify(data) + "\n");
+        res.flush?.();
+      }
+    };
+
+    sendProgress({
+      type: "progress",
+      stage: "preparing",
+      progress: 5,
+      message: "Preparing your presentation...",
+    });
 
     const prompt = `
 Create exactly 6 educational presentation slides from the study material.
@@ -313,6 +343,13 @@ Rules:
 Study material:
 ${text}
 `;
+
+    sendProgress({
+      type: "progress",
+      stage: "slides",
+      progress: 8,
+      message: "Creating your 6-slide presentation...",
+    });
 
     const result = await withGeminiRetry(
       "Slide generation",
@@ -349,6 +386,13 @@ ${text}
       throw new Error("Gemini returned an invalid slide format.");
     }
 
+    sendProgress({
+      type: "progress",
+      stage: "narration",
+      progress: 10,
+      message: "Presentation created. Starting narration...",
+    });
+
     tempDir = await fs.promises.mkdtemp(
       path.join(os.tmpdir(), "pdf2tutor-")
     );
@@ -370,7 +414,25 @@ ${text}
       const narrationText =
         `${slide.title}. ${slide.points.join(". ")}.`;
 
+      sendProgress({
+        type: "progress",
+        stage: "narration",
+        slide: i + 1,
+        total: 6,
+        progress: 12 + i * 11,
+        message: `Generating narration for slide ${i + 1}/6...`,
+      });
+
       await generateNarration(narrationText, audioPath);
+
+      sendProgress({
+        type: "progress",
+        stage: "rendering",
+        slide: i + 1,
+        total: 6,
+        progress: 16 + i * 11,
+        message: `Rendering slide ${i + 1}/6...`,
+      });
 
       await generateSlideImage(slide, imagePath);
 
@@ -399,7 +461,23 @@ ${text}
       segmentFiles.push(clipName);
 
       console.log(`Slide ${i + 1}/6 completed.`);
+
+      sendProgress({
+        type: "progress",
+        stage: "slides",
+        slide: i + 1,
+        total: 6,
+        progress: 22 + (i + 1) * 10,
+        message: `Completed slide ${i + 1}/6`,
+      });
     }
+
+    sendProgress({
+      type: "progress",
+      stage: "combining",
+      progress: 85,
+      message: "Combining all slides into your video...",
+    });
 
     const concatContent = segmentFiles
       .map((file) => `file '${file}'`)
@@ -427,6 +505,13 @@ ${text}
       tempDir
     );
 
+    sendProgress({
+      type: "progress",
+      stage: "uploading",
+      progress: 95,
+      message: "Uploading your completed lecture...",
+    });
+
     console.log("Uploading generated video to Vercel Blob...");
 
     const blob = await put(
@@ -442,11 +527,15 @@ ${text}
 
     console.log("Video uploaded successfully:", blob.url);
 
-    return res.status(200).json({
-      success: true,
-      message: "AI lecture video generated successfully.",
+    sendProgress({
+      type: "complete",
+      stage: "completed",
+      progress: 100,
+      message: "Your AI lecture is ready!",
       videoUrl: blob.url,
     });
+
+    res.end();
 
   } catch (error) {
     console.error("Video generation error:", error);
@@ -457,12 +546,23 @@ ${text}
       429, 500, 502, 503, 504,
     ].includes(status);
 
-    return res.status(temporarilyUnavailable ? 503 : 500).json({
-      success: false,
-      message: temporarilyUnavailable
-        ? "Gemini is currently busy. Please try again in a few moments."
-        : "Video generation failed. Please try again.",
-    });
+    const message = temporarilyUnavailable
+      ? "Gemini is currently busy. Please try again in a few moments."
+      : "Video generation failed. Please try again.";
+
+    if (sendProgress) {
+      sendProgress({
+        type: "error",
+        message,
+      });
+
+      res.end();
+    } else {
+      res.status(temporarilyUnavailable ? 503 : 500).json({
+        success: false,
+        message,
+      });
+    }
 
   } finally {
     if (tempDir) {
@@ -470,7 +570,10 @@ ${text}
         recursive: true,
         force: true,
       }).catch((error) => {
-        console.error("Temporary file cleanup failed:", error.message);
+        console.error(
+          "Temporary file cleanup failed:",
+          error.message
+        );
       });
     }
   }
