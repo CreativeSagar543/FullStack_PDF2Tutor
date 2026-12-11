@@ -11,7 +11,7 @@ const Lectures = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [videoUrl, setVideoUrl] = useState("");
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+  const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
   const generateVideo = async () => {
     if (!pdfText.trim()) {
@@ -25,9 +25,8 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
     try {
       const token = localStorage.getItem("pdf2tutor_token");
-
       const response = await fetch(
-        `${API_URL}/api/pdf/video`,
+        `${API_URL}/api/video/generate`,
         {
           method: "POST",
           headers: {
