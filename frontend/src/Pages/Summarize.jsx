@@ -20,6 +20,7 @@ const Summarize = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
   const generateSummary = async () => {
     if (!pdfText.trim()) {

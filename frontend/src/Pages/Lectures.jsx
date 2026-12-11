@@ -11,6 +11,7 @@ const Lectures = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [videoUrl, setVideoUrl] = useState("");
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
   const generateVideo = async () => {
     if (!pdfText.trim()) {

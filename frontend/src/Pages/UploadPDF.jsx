@@ -12,6 +12,8 @@ const UploadPDF = () => {
   const [status, setStatus] = useState("");
 
   const [extractedText, setExtractedText] = useState("");
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+
 
   const MAX_SIZE = 15 * 1024 * 1024;
 
