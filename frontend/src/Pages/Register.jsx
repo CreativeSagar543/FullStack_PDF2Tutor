@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 
 import "./Register.css";
-
+const API_URL = import.meta.env.VITE_API_URL;
 const Register = () => {
 
   const navigate = useNavigate();
@@ -64,7 +64,7 @@ const Register = () => {
 
     try {
       const response = await fetch(
-        "http://process.env.SERVER_URL/api/auth/register",
+        `${API_URL}/api/auth/register`,
         {
           method: "POST",
           headers: {

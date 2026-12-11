@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom';
 import { GraduationCap, Eye, EyeOff, BookOpen } from 'lucide-react';
 import './Login.css';
 
+const API_URL = import.meta.env.VITE_API_URL; 
+
 const Login = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -21,7 +23,7 @@ const Login = () => {
 
     try {
       const response = await fetch(
-        'http://process.env.SERVER_URL/api/auth/login',
+        `${API_URL}/api/auth/login`,
         {
           method: 'POST',
           headers: {

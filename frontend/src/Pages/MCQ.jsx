@@ -32,7 +32,7 @@ const MCQ = () => {
     try {
       const token = localStorage.getItem("pdf2tutor_token");
 
-      const response = await fetch("http://process.env.SERVER_URL/api/pdf/mcq", {
+      const response = await fetch(`${API_URL}/api/pdf/mcq`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
