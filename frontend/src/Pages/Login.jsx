@@ -21,7 +21,7 @@ const Login = () => {
 
     try {
       const response = await fetch(
-        'http://localhost:5000/api/auth/login',
+        'http://process.env.SERVER_URL/api/auth/login',
         {
           method: 'POST',
           headers: {

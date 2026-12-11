@@ -35,7 +35,7 @@ const Summarize = () => {
       const token = localStorage.getItem("pdf2tutor_token");
 
       const response = await fetch(
-        "http://localhost:5000/api/pdf/summary",
+        "http://process.env.SERVER_URL/api/pdf/summary",
         {
           method: "POST",
           headers: {

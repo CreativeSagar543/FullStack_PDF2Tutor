@@ -26,7 +26,7 @@ const Lectures = () => {
       const token = localStorage.getItem("pdf2tutor_token");
 
       const response = await fetch(
-        "http://localhost:5000/api/video/generate",
+        "http://process.env.SERVER_URL/api/video/generate",
         {
           method: "POST",
           headers: {
