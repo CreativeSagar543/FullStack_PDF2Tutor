@@ -50,13 +50,18 @@ const sleep = (ms) =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
 const withGeminiRetry = async (operationName, operation) => {
-  const maxAttempts = 4;
+  const maxAttempts = 5;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       return await operation();
     } catch (error) {
-      const status = Number(error.status || error.code);
+      const status = Number(
+        error.status ||
+        error.statusCode ||
+        error.response?.status
+      );
+
       const retryable = [429, 500, 502, 503, 504].includes(status);
 
       if (!retryable || attempt === maxAttempts) {
@@ -64,10 +69,29 @@ const withGeminiRetry = async (operationName, operation) => {
         throw error;
       }
 
-      const delay = Math.min(2000 * 2 ** (attempt - 1), 16000);
+      const retryAfterHeader =
+        error.headers?.get?.("retry-after") ||
+        error.headers?.["retry-after"] ||
+        error.response?.headers?.get?.("retry-after") ||
+        error.response?.headers?.["retry-after"];
+
+      const retryAfterSeconds = Number(retryAfterHeader);
+
+      const delay =
+        status === 429
+          ? Math.max(
+              Number.isFinite(retryAfterSeconds)
+                ? retryAfterSeconds * 1000
+                : 60000,
+              45000
+            )
+          : Math.min(
+              2000 * 2 ** (attempt - 1),
+              16000
+            );
 
       console.log(
-        `${operationName}: Gemini busy. Retrying in ${delay / 1000} seconds...`
+        `${operationName}: Gemini rate limit or temporary error. Retrying in ${Math.ceil(delay / 1000)} seconds. Attempt ${attempt}/${maxAttempts}.`
       );
 
       await sleep(delay);
@@ -184,8 +208,6 @@ const wrapText = (text, maxLength = 55) => {
   return lines;
 };
 
-
-
 const textToSvgPath = (font, text, x, y, fontSize, centered = false) => {
   const scale = fontSize / font.unitsPerEm;
 
@@ -236,7 +258,6 @@ const textToSvgPath = (font, text, x, y, fontSize, centered = false) => {
 
   return `<path d="${paths}" fill="white"/>`;
 };
-
 
 const generateSlideImage = async (slide, outputPath) => {
   const font = await getSlideFont();
@@ -576,15 +597,22 @@ ${text}
   } catch (error) {
     console.error("Video generation error:", error);
 
-    const status = Number(error.status || error.code);
+    const status = Number(
+      error.status ||
+      error.statusCode ||
+      error.response?.status
+    );
 
     const temporarilyUnavailable = [
       429, 500, 502, 503, 504,
     ].includes(status);
 
-    const message = temporarilyUnavailable
-      ? "Gemini is currently busy. Please try again in a few moments."
-      : "Video generation failed. Please try again.";
+    const message =
+      status === 429
+        ? "Gemini narration limit reached. Please wait and try again."
+        : temporarilyUnavailable
+          ? "Gemini is currently busy. Please try again in a few moments."
+          : "Video generation failed. Please try again.";
 
     if (sendProgress) {
       sendProgress({
