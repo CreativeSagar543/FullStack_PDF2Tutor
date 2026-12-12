@@ -50,7 +50,7 @@ const sleep = (ms) =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
 const withGeminiRetry = async (operationName, operation) => {
-  const maxAttempts = 5;
+  const maxAttempts = 3;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
@@ -62,36 +62,43 @@ const withGeminiRetry = async (operationName, operation) => {
         error.response?.status
       );
 
-      const retryable = [429, 500, 502, 503, 504].includes(status);
+      if (status === 429) {
+        const retryAfterHeader =
+          error.headers?.get?.("retry-after") ||
+          error.headers?.["retry-after"] ||
+          error.response?.headers?.get?.("retry-after") ||
+          error.response?.headers?.["retry-after"];
+
+        const retryAfterSeconds = Number(retryAfterHeader);
+
+        console.error(
+          `${operationName}: Gemini free-tier quota exceeded.`,
+          `Retry after: ${
+            Number.isFinite(retryAfterSeconds)
+              ? retryAfterSeconds
+              : "unknown"
+          } seconds`
+        );
+
+        throw new Error(
+          "Gemini free-tier voice generation quota exceeded. Please try again after your API quota resets."
+        );
+      }
+
+      const retryable = [500, 502, 503, 504].includes(status);
 
       if (!retryable || attempt === maxAttempts) {
         console.error(`${operationName} failed:`, error.message);
         throw error;
       }
 
-      const retryAfterHeader =
-        error.headers?.get?.("retry-after") ||
-        error.headers?.["retry-after"] ||
-        error.response?.headers?.get?.("retry-after") ||
-        error.response?.headers?.["retry-after"];
-
-      const retryAfterSeconds = Number(retryAfterHeader);
-
-      const delay =
-        status === 429
-          ? Math.max(
-              Number.isFinite(retryAfterSeconds)
-                ? retryAfterSeconds * 1000
-                : 60000,
-              45000
-            )
-          : Math.min(
-              2000 * 2 ** (attempt - 1),
-              16000
-            );
+      const delay = Math.min(
+        2000 * 2 ** (attempt - 1),
+        16000
+      );
 
       console.log(
-        `${operationName}: Gemini rate limit or temporary error. Retrying in ${Math.ceil(delay / 1000)} seconds. Attempt ${attempt}/${maxAttempts}.`
+        `${operationName}: Retrying in ${delay / 1000} seconds. Attempt ${attempt}/${maxAttempts}.`
       );
 
       await sleep(delay);
@@ -208,7 +215,14 @@ const wrapText = (text, maxLength = 55) => {
   return lines;
 };
 
-const textToSvgPath = (font, text, x, y, fontSize, centered = false) => {
+const textToSvgPath = (
+  font,
+  text,
+  x,
+  y,
+  fontSize,
+  centered = false
+) => {
   const scale = fontSize / font.unitsPerEm;
 
   const glyphs = Array.from(text).map((character) => {
@@ -217,7 +231,8 @@ const textToSvgPath = (font, text, x, y, fontSize, centered = false) => {
   });
 
   const totalWidth = glyphs.reduce(
-    (width, glyph) => width + (glyph.advanceWidth || 0) * scale,
+    (width, glyph) =>
+      width + (glyph.advanceWidth || 0) * scale,
     0
   );
 
@@ -607,12 +622,15 @@ ${text}
       429, 500, 502, 503, 504,
     ].includes(status);
 
-    const message =
-      status === 429
-        ? "Gemini narration limit reached. Please wait and try again."
+    const message = error.message?.includes(
+      "Gemini free-tier voice generation quota exceeded"
+    )
+      ? error.message
+      : status === 429
+        ? "Gemini API quota exceeded. Please try again later."
         : temporarilyUnavailable
           ? "Gemini is currently busy. Please try again in a few moments."
-          : "Video generation failed. Please try again.";
+          : error.message || "Video generation failed. Please try again.";
 
     if (sendProgress) {
       sendProgress({
