@@ -11,7 +11,11 @@ const Lectures = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [videoUrl, setVideoUrl] = useState("");
-  const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+  const [progress, setProgress] = useState(0);
+  const [progressMessage, setProgressMessage] = useState("");
+
+  const API_URL =
+    import.meta.env.VITE_API_URL || "http://localhost:5000";
 
   const generateVideo = async () => {
     if (!pdfText.trim()) {
@@ -22,28 +26,105 @@ const Lectures = () => {
     setLoading(true);
     setError("");
     setVideoUrl("");
+    setProgress(0);
+    setProgressMessage("Connecting to AI video generator...");
 
     try {
       const token = localStorage.getItem("pdf2tutor_token");
-      const response = await fetch(
-        `${API_URL}/api/video/generate`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ text: pdfText }),
-        }
-      );
 
-      const data = await response.json();
+      const response = await fetch(`${API_URL}/api/video/generate`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ text: pdfText }),
+      });
 
-      if (!response.ok) {
-        throw new Error(data.message || "Video generation failed.");
+      if (!response.body) {
+        throw new Error("Your browser does not support video streaming.");
       }
 
-      setVideoUrl(data.videoUrl);
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+
+      let buffer = "";
+      let generatedVideoUrl = "";
+      let serverError = "";
+
+      const processLine = (line) => {
+        if (!line.trim()) return;
+
+        try {
+          const data = JSON.parse(line);
+
+          if (data.progress !== undefined) {
+            setProgress(Number(data.progress));
+          }
+
+          if (data.message) {
+            setProgressMessage(data.message);
+          }
+
+          if (data.videoUrl) {
+            generatedVideoUrl = data.videoUrl;
+          }
+
+          if (data.data?.videoUrl) {
+            generatedVideoUrl = data.data.videoUrl;
+          }
+
+          if (data.error) {
+            serverError = data.error;
+          }
+
+          if (data.success === false) {
+            serverError =
+              data.message || data.error || "Video generation failed.";
+          }
+        } catch {
+          console.error("Unable to parse server progress:", line);
+        }
+      };
+
+      while (true) {
+        const { done, value } = await reader.read();
+
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        lines.forEach(processLine);
+      }
+
+      buffer += decoder.decode();
+
+      if (buffer.trim()) {
+        processLine(buffer);
+      }
+
+      if (!response.ok) {
+        throw new Error(
+          serverError || "Video generation failed. Please try again."
+        );
+      }
+
+      if (serverError && !generatedVideoUrl) {
+        throw new Error(serverError);
+      }
+
+      if (!generatedVideoUrl) {
+        throw new Error(
+          "Video generation finished, but the video URL was not received."
+        );
+      }
+
+      setVideoUrl(generatedVideoUrl);
+      setProgress(100);
+      setProgressMessage("Your AI lecture is ready!");
     } catch (err) {
       setError(err.message || "Something went wrong.");
     } finally {
@@ -60,10 +141,21 @@ const Lectures = () => {
 
         <p className="lectures-sidebar-label">WORKSPACE</p>
 
-        <Link to="/dashboard" className="lectures-nav-link">🏠 Dashboard</Link>
-        <Link to="/upload" className="lectures-nav-link">📄 Upload PDF</Link>
-        <Link to="/mcq" className="lectures-nav-link">☑️ MCQ Generator</Link>
-        <Link to="/lectures" className="lectures-nav-link active">🎬 AI Lectures</Link>
+        <Link to="/dashboard" className="lectures-nav-link">
+          🏠 Dashboard
+        </Link>
+
+        <Link to="/upload" className="lectures-nav-link">
+          📄 Upload PDF
+        </Link>
+
+        <Link to="/mcq" className="lectures-nav-link">
+          ☑️ MCQ Generator
+        </Link>
+
+        <Link to="/lectures" className="lectures-nav-link active">
+          🎬 AI Lectures
+        </Link>
 
         <Link to="/dashboard" className="lectures-back-link">
           ← Back to Dashboard
@@ -76,6 +168,7 @@ const Lectures = () => {
             <h1>AI Lecture Videos</h1>
             <p>Transform your study material into video lessons.</p>
           </div>
+
           <div className="lectures-avatar">S</div>
         </header>
 
@@ -93,10 +186,12 @@ const Lectures = () => {
 
           <div className="lectures-document-status">
             <span>📄</span>
+
             <div>
               <strong>
                 {pdfText ? "Study material ready" : "No PDF uploaded"}
               </strong>
+
               <p>
                 {pdfText
                   ? `${pdfText.length.toLocaleString()} characters available`
@@ -114,9 +209,18 @@ const Lectures = () => {
           </button>
 
           {loading && (
-            <p className="lectures-progress">
-              AI is preparing your lesson. Please wait...
-            </p>
+            <div className="lectures-progress">
+              <p>{progressMessage}</p>
+
+              <div className="lectures-progress-track">
+                <div
+                  className="lectures-progress-fill"
+                  style={{ width: `${Math.min(progress, 100)}%` }}
+                />
+              </div>
+
+              <strong>{Math.min(progress, 100)}%</strong>
+            </div>
           )}
 
           {error && <p className="lectures-error">{error}</p>}
@@ -124,15 +228,24 @@ const Lectures = () => {
 
         {videoUrl && (
           <section className="lectures-video-card">
-            <h2>Your AI Lecture is Ready!</h2>
+            <h2>🎉 Your AI Lecture is Ready!</h2>
 
-            <video controls width="100%" src={videoUrl}>
+            <video
+              key={videoUrl}
+              controls
+              playsInline
+              preload="metadata"
+              width="100%"
+              src={videoUrl}
+            >
               Your browser does not support video playback.
             </video>
 
             <a
               href={videoUrl}
               download="PDF2Tutor-Lecture.mp4"
+              target="_blank"
+              rel="noopener noreferrer"
               className="lectures-download-btn"
             >
               Download Video
