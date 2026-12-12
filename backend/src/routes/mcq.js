@@ -8,13 +8,17 @@ const router = express.Router();
 const sleep = (ms) =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
+
 const withGeminiRetry = async (operation) => {
   const maxAttempts = 4;
+  let lastError;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       return await operation();
     } catch (error) {
+      lastError = error;
+
       const status = Number(
         error.status ||
         error.statusCode ||
@@ -22,31 +26,16 @@ const withGeminiRetry = async (operation) => {
         error.response?.status
       );
 
-      console.error(
-        `MCQ Gemini attempt ${attempt}/${maxAttempts} failed:`,
-        error.message
-      );
+      console.error(`MCQ attempt ${attempt}/${maxAttempts} failed:`, {
+        message: error.message,
+        status,
+        code: error.code,
+        details: error.response?.data || error.errorDetails,
+      });
 
       if (status === 429) {
-        const retryAfterHeader =
-          error.headers?.get?.("retry-after") ||
-          error.headers?.["retry-after"] ||
-          error.response?.headers?.get?.("retry-after") ||
-          error.response?.headers?.["retry-after"];
-
-        const retryAfterSeconds = Number(retryAfterHeader);
-
-        console.error(
-          "Gemini Free Tier quota limit reached.",
-          `Retry after: ${
-            Number.isFinite(retryAfterSeconds)
-              ? retryAfterSeconds
-              : "unknown"
-          } seconds`
-        );
-
         throw new Error(
-          "Gemini API quota exceeded. Please try again after your quota resets."
+          `Gemini API quota exceeded: ${error.message}`
         );
       }
 
@@ -56,21 +45,19 @@ const withGeminiRetry = async (operation) => {
         throw error;
       }
 
-      const delay = Math.min(
-        2000 * 2 ** (attempt - 1),
-        16000
-      );
+      const delay = 2000 * 2 ** (attempt - 1);
 
       console.log(
-        `MCQ Gemini request failed. Retrying in ${delay / 1000} seconds.`
+        `Retrying MCQ generation in ${delay / 1000} seconds...`
       );
 
       await sleep(delay);
     }
   }
 
-  throw new Error("MCQ generation failed after retries.");
+  throw lastError || new Error("MCQ generation failed.");
 };
+
 
 router.post("/", protect, async (req, res) => {
   try {
@@ -171,35 +158,37 @@ ${text}
       questions: parsed.questions,
     });
 
-  } catch (error) {
-    console.error("MCQ generation error:", error);
+  
+} catch (error) {
+  console.error("MCQ generation error:", error);
 
-    const isQuotaError = error.message?.includes(
-      "Gemini API quota exceeded"
-    );
+  const status = Number(
+    error.status ||
+    error.statusCode ||
+    error.code ||
+    error.response?.status
+  );
 
-    const status = Number(
-      error.status ||
-      error.statusCode ||
-      error.code ||
-      error.response?.status
-    );
+  const quotaError =
+    status === 429 ||
+    error.message?.includes("Gemini API quota exceeded");
 
-    const temporarilyUnavailable = [
-      429, 500, 502, 503, 504,
-    ].includes(status);
+  const temporarilyUnavailable = [
+    429, 500, 502, 503, 504,
+  ].includes(status);
 
-    return res.status(
-      isQuotaError || temporarilyUnavailable ? 503 : 500
-    ).json({
-      success: false,
-      message: isQuotaError
-        ? error.message
-        : temporarilyUnavailable
-          ? "Gemini is currently busy. Please try again later."
-          : error.message || "Failed to generate MCQs. Please try again.",
-    });
-  }
+  return res.status(
+    quotaError || temporarilyUnavailable ? 503 : 500
+  ).json({
+    success: false,
+    message: quotaError
+      ? "Gemini API quota exceeded. Please try again after your quota resets."
+      : temporarilyUnavailable
+        ? "Gemini is temporarily unavailable. Please try again later."
+        : error.message || "Failed to generate MCQs.",
+  });
+}
+
 });
 
 export default router;
