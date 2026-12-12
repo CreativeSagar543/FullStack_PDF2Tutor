@@ -263,6 +263,7 @@ const wrapText = (text, maxLength = 55) => {
   return lines;
 };
 
+
 const textToSvgPath = (
   font,
   text,
@@ -274,7 +275,7 @@ const textToSvgPath = (
   const scale = fontSize / font.unitsPerEm;
 
   const glyphs = Array.from(text).map((character) => {
-    const glyphIndex = font.encoding.charToGlyph(character);
+    const glyphIndex = font.charToGlyph(character).index;
     return font.glyphs.get(glyphIndex);
   });
 
