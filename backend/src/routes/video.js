@@ -184,23 +184,30 @@ const wrapText = (text, maxLength = 55) => {
   return lines;
 };
 
-const textToSvgPath = (
-  font,
-  text,
-  x,
-  y,
-  fontSize,
-  centered = false
-) => {
-  const width = font.getAdvanceWidth(text, fontSize);
-  const startX = centered ? x - width / 2 : x;
 
-  const pathData = font
-    .getPath(text, startX, y, fontSize)
-    .toPathData(2);
+const textToSvgPath = (font, text, x, y, fontSize, centered = false) => {
+  const characters = Array.from(text);
+  const scale = fontSize / font.unitsPerEm;
 
-  return `<path d="${pathData}" fill="white"/>`;
+  const glyphs = characters.map((character) => font.charToGlyph(character));
+
+  const totalWidth = glyphs.reduce(
+    (width, glyph) => width + glyph.advanceWidth * scale,
+    0
+  );
+
+  let currentX = centered ? x - totalWidth / 2 : x;
+  let paths = "";
+
+  for (const glyph of glyphs) {
+    const glyphPath = glyph.getPath(currentX, y, fontSize);
+    paths += glyphPath.toPathData(2);
+    currentX += glyph.advanceWidth * scale;
+  }
+
+  return `<path d="${paths}" fill="white"/>`;
 };
+
 
 const generateSlideImage = async (slide, outputPath) => {
   const font = await getSlideFont();
