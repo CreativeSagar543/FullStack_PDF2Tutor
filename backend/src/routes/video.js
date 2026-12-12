@@ -88,7 +88,10 @@ const withGeminiRetry = async (operationName, operation) => {
       const retryable = [500, 502, 503, 504].includes(status);
 
       if (!retryable || attempt === maxAttempts) {
-        console.error(`${operationName} failed:`, error.message);
+        console.error(
+          `${operationName} failed:`,
+          error.message
+        );
         throw error;
       }
 
@@ -192,6 +195,51 @@ const generateNarration = async (narrationText, outputPath) => {
     outputPath,
     Buffer.from(audioData, "base64")
   );
+};
+
+const getWavDuration = async (filePath) => {
+  const buffer = await fs.promises.readFile(filePath);
+
+  if (
+    buffer.length < 44 ||
+    buffer.toString("ascii", 0, 4) !== "RIFF" ||
+    buffer.toString("ascii", 8, 12) !== "WAVE"
+  ) {
+    throw new Error("Invalid WAV narration file.");
+  }
+
+  let offset = 12;
+  let byteRate = 0;
+  let dataSize = 0;
+
+  while (offset + 8 <= buffer.length) {
+    const chunkId = buffer.toString("ascii", offset, offset + 4);
+    const chunkSize = buffer.readUInt32LE(offset + 4);
+
+    if (chunkId === "fmt " && chunkSize >= 16) {
+      byteRate = buffer.readUInt32LE(offset + 16);
+    }
+
+    if (chunkId === "data") {
+      dataSize = Math.min(
+        chunkSize,
+        buffer.length - offset - 8
+      );
+      break;
+    }
+
+    offset += 8 + chunkSize;
+
+    if (chunkSize % 2 !== 0) {
+      offset++;
+    }
+  }
+
+  if (!byteRate || !dataSize) {
+    throw new Error("Unable to read narration audio duration.");
+  }
+
+  return dataSize / byteRate;
 };
 
 const wrapText = (text, maxLength = 55) => {
@@ -458,52 +506,99 @@ ${text}
       throw new Error("Gemini returned an invalid slide format.");
     }
 
-    sendProgress({
-      type: "progress",
-      stage: "narration",
-      progress: 10,
-      message: "Presentation created. Starting narration...",
-    });
+    const slides = parsed.slides;
+    const totalSlides = slides.length;
 
     tempDir = await fs.promises.mkdtemp(
       path.join(os.tmpdir(), "pdf2tutor-")
     );
 
+    const audioName = "full-narration.wav";
+    const audioPath = path.join(tempDir, audioName);
+
+    const fullNarrationText = slides
+      .map((slide, index) => {
+        return `Slide ${index + 1}. ${slide.title}. ${slide.points.join(". ")}.`;
+      })
+      .join("\n\n");
+
+    sendProgress({
+      type: "progress",
+      stage: "narration",
+      progress: 12,
+      message: "Generating complete lecture narration...",
+    });
+
+    console.log("Generating one complete lecture narration...");
+
+    await generateNarration(
+      fullNarrationText,
+      audioPath
+    );
+
+    const audioDuration = await getWavDuration(audioPath);
+
+    console.log(
+      "Complete narration generated. Duration:",
+      audioDuration,
+      "seconds"
+    );
+
+    if (!Number.isFinite(audioDuration) || audioDuration <= 0) {
+      throw new Error("Generated narration has an invalid duration.");
+    }
+
+    const narrationWeights = slides.map((slide) => {
+      const narration =
+        `${slide.title}. ${slide.points.join(". ")}.`;
+
+      return narration.length;
+    });
+
+    const totalWeight = narrationWeights.reduce(
+      (sum, weight) => sum + weight,
+      0
+    );
+
+    if (totalWeight <= 0) {
+      throw new Error("Unable to calculate slide durations.");
+    }
+
+    sendProgress({
+      type: "progress",
+      stage: "rendering",
+      progress: 20,
+      message: "Creating your presentation slides...",
+    });
+
     const segmentFiles = [];
 
-    for (let i = 0; i < parsed.slides.length; i++) {
-      const slide = parsed.slides[i];
+    for (let i = 0; i < totalSlides; i++) {
+      const slide = slides[i];
 
-      console.log(`Generating slide ${i + 1}/6...`);
-
-      const audioName = `narration${i}.wav`;
       const imageName = `slide${i}.png`;
       const clipName = `slide${i}.mp4`;
 
-      const audioPath = path.join(tempDir, audioName);
       const imagePath = path.join(tempDir, imageName);
 
-      const narrationText =
-        `${slide.title}. ${slide.points.join(". ")}.`;
+      const slideDuration =
+        audioDuration * (narrationWeights[i] / totalWeight);
 
-      sendProgress({
-        type: "progress",
-        stage: "narration",
-        slide: i + 1,
-        total: 6,
-        progress: 12 + i * 11,
-        message: `Generating narration for slide ${i + 1}/6...`,
-      });
+      if (!Number.isFinite(slideDuration) || slideDuration <= 0) {
+        throw new Error(`Invalid duration for slide ${i + 1}.`);
+      }
 
-      await generateNarration(narrationText, audioPath);
+      console.log(
+        `Rendering slide ${i + 1}/${totalSlides} for ${slideDuration.toFixed(2)} seconds`
+      );
 
       sendProgress({
         type: "progress",
         stage: "rendering",
         slide: i + 1,
-        total: 6,
-        progress: 16 + i * 11,
-        message: `Rendering slide ${i + 1}/6...`,
+        total: totalSlides,
+        progress: 22 + Math.round((i / totalSlides) * 48),
+        message: `Rendering slide ${i + 1}/${totalSlides}...`,
       });
 
       await generateSlideImage(slide, imagePath);
@@ -514,17 +609,13 @@ ${text}
           "-loop", "1",
           "-framerate", "30",
           "-i", imageName,
-          "-i", audioName,
-          "-map", "0:v:0",
-          "-map", "1:a:0",
+          "-t", slideDuration.toFixed(3),
           "-c:v", "libx264",
           "-preset", "ultrafast",
           "-tune", "stillimage",
           "-pix_fmt", "yuv420p",
           "-r", "30",
-          "-c:a", "aac",
-          "-b:a", "128k",
-          "-shortest",
+          "-an",
           clipName,
         ],
         tempDir
@@ -532,15 +623,17 @@ ${text}
 
       segmentFiles.push(clipName);
 
-      console.log(`Slide ${i + 1}/6 completed.`);
+      console.log(
+        `Slide ${i + 1}/${totalSlides} completed.`
+      );
 
       sendProgress({
         type: "progress",
         stage: "slides",
         slide: i + 1,
-        total: 6,
-        progress: 22 + (i + 1) * 10,
-        message: `Completed slide ${i + 1}/6`,
+        total: totalSlides,
+        progress: 22 + Math.round(((i + 1) / totalSlides) * 48),
+        message: `Completed slide ${i + 1}/${totalSlides}`,
       });
     }
 
@@ -548,7 +641,7 @@ ${text}
       type: "progress",
       stage: "combining",
       progress: 85,
-      message: "Combining all slides into your video...",
+      message: "Combining slides with the complete narration...",
     });
 
     const concatContent = segmentFiles
@@ -562,7 +655,16 @@ ${text}
     );
 
     const videoName = `lecture-${randomUUID()}.mp4`;
-    const outputPath = path.join(tempDir, videoName);
+
+    const silentVideoPath = path.join(
+      tempDir,
+      "silent-video.mp4"
+    );
+
+    const outputPath = path.join(
+      tempDir,
+      videoName
+    );
 
     await runFFmpeg(
       [
@@ -571,6 +673,22 @@ ${text}
         "-safe", "0",
         "-i", "concat.txt",
         "-c", "copy",
+        silentVideoPath,
+      ],
+      tempDir
+    );
+
+    await runFFmpeg(
+      [
+        "-y",
+        "-i", silentVideoPath,
+        "-i", audioName,
+        "-map", "0:v:0",
+        "-map", "1:a:0",
+        "-c:v", "copy",
+        "-c:a", "aac",
+        "-b:a", "128k",
+        "-shortest",
         "-movflags", "+faststart",
         outputPath,
       ],
@@ -597,7 +715,10 @@ ${text}
       }
     );
 
-    console.log("Video uploaded successfully:", blob.url);
+    console.log(
+      "Video uploaded successfully:",
+      blob.url
+    );
 
     sendProgress({
       type: "complete",
