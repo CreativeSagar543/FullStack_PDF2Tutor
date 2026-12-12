@@ -185,14 +185,17 @@ const wrapText = (text, maxLength = 55) => {
 };
 
 
+
 const textToSvgPath = (font, text, x, y, fontSize, centered = false) => {
-  const characters = Array.from(text);
   const scale = fontSize / font.unitsPerEm;
 
-  const glyphs = characters.map((character) => font.charToGlyph(character));
+  const glyphs = Array.from(text).map((character) => {
+    const glyphIndex = font.encoding.charToGlyph(character);
+    return font.glyphs.get(glyphIndex);
+  });
 
   const totalWidth = glyphs.reduce(
-    (width, glyph) => width + glyph.advanceWidth * scale,
+    (width, glyph) => width + (glyph.advanceWidth || 0) * scale,
     0
   );
 
@@ -200,9 +203,35 @@ const textToSvgPath = (font, text, x, y, fontSize, centered = false) => {
   let paths = "";
 
   for (const glyph of glyphs) {
-    const glyphPath = glyph.getPath(currentX, y, fontSize);
-    paths += glyphPath.toPathData(2);
-    currentX += glyph.advanceWidth * scale;
+    const commands = glyph.path.commands;
+    let pathData = "";
+
+    for (const command of commands) {
+      switch (command.type) {
+        case "M":
+          pathData += `M${currentX + command.x * scale} ${y - command.y * scale}`;
+          break;
+
+        case "L":
+          pathData += `L${currentX + command.x * scale} ${y - command.y * scale}`;
+          break;
+
+        case "C":
+          pathData += `C${currentX + command.x1 * scale} ${y - command.y1 * scale} ${currentX + command.x2 * scale} ${y - command.y2 * scale} ${currentX + command.x * scale} ${y - command.y * scale}`;
+          break;
+
+        case "Q":
+          pathData += `Q${currentX + command.x1 * scale} ${y - command.y1 * scale} ${currentX + command.x * scale} ${y - command.y * scale}`;
+          break;
+
+        case "Z":
+          pathData += "Z";
+          break;
+      }
+    }
+
+    paths += pathData;
+    currentX += (glyph.advanceWidth || 0) * scale;
   }
 
   return `<path d="${paths}" fill="white"/>`;
